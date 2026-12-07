@@ -42,7 +42,7 @@ trait InteractsWithServers
                     $inspector->reloadServer();
                 } elseif ($watcher->isTerminated()) {
                     $this->components->error(
-                        'Watcher process has terminated. Please ensure Node and chokidar are installed.'.PHP_EOL.
+                        'Watcher process has terminated. Please ensure Node (or Bun) and chokidar are installed.'.PHP_EOL.
                         $watcher->getErrorOutput()
                     );
 
@@ -86,11 +86,23 @@ trait InteractsWithServers
         }
 
         return tap(new Process([
-            (new ExecutableFinder)->find('node'),
+            $this->findWatcherBinary(),
             'file-watcher.cjs',
             json_encode(collect(config('octane.watch'))->map(fn ($path) => base_path($path))),
             $this->option('poll'),
         ], realpath(__DIR__.'/../../../bin'), null, null, null))->start();
+    }
+
+    /**
+     * Find the JavaScript runtime used to run the file watcher.
+     *
+     * @return string|null
+     */
+    protected function findWatcherBinary()
+    {
+        $finder = app(ExecutableFinder::class);
+
+        return $finder->find('node') ?? $finder->find('bun');
     }
 
     /**
