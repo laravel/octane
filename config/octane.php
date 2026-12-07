@@ -206,9 +206,12 @@ return [
     | Garbage Collection Threshold
     |--------------------------------------------------------------------------
     |
-    | When executing long-lived PHP scripts such as Octane, memory can build
-    | up before being cleared by PHP. You can force Octane to run garbage
-    | collection if your application consumes this amount of megabytes.
+    | This absolute memory threshold, in megabytes, is used by the optional
+    | CollectGarbage and ReleaseFreedMemory listeners above. These listeners
+    | are disabled by default. When enabled, they run after each operation
+    | whose memory usage exceeds this value, not just when it first does.
+    | Set this above your worker's normal usage to avoid running on every
+    | operation, or set it to zero to disable threshold-based collection.
     |
     */
 
