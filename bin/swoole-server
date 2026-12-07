@@ -88,6 +88,7 @@ require_once __DIR__.'/WorkerState.php';
 $workerState = new WorkerState;
 
 $workerState->cacheTable = require __DIR__.'/createSwooleCacheTable.php';
+$workerState->tickCacheTable = require __DIR__.'/createSwooleTickCacheTable.php';
 $workerState->timerTable = $timerTable;
 $workerState->tables = require __DIR__.'/createSwooleTables.php';
 

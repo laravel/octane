@@ -66,6 +66,9 @@ class OnWorkerStart
                 $this->workerState->client = new SwooleClient
             ))->boot(array_merge([
                 'octane.cacheTable' => $this->workerState->cacheTable,
+                ...($this->workerState->tickCacheTable ? [
+                    'octane.tickCacheTable' => $this->workerState->tickCacheTable,
+                ] : []),
                 Server::class => $server,
                 WorkerState::class => $this->workerState,
             ], isset($this->serverState['taskSecret']) ? [

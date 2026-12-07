@@ -4,7 +4,6 @@ namespace Laravel\Octane\Concerns;
 
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Support\Facades\Cache;
 use Laravel\Octane\Events\TickReceived;
 use Laravel\Octane\Swoole\InvokeTickCallable;
 
@@ -22,7 +21,7 @@ trait RegistersTickHandlers
             $callback,
             $seconds,
             $immediate,
-            Cache::store('octane'),
+            app('octane.tickCache'),
             app(ExceptionHandler::class)
         );
 

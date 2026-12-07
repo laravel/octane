@@ -18,6 +18,8 @@ class WorkerState
 
     public $cacheTable;
 
+    public $tickCacheTable;
+
     public $tables = [];
 
     public $tickTimerId;
