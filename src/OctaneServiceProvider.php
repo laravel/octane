@@ -43,6 +43,16 @@ class OctaneServiceProvider extends ServiceProvider
 
         $this->app->singleton('octane', Octane::class);
 
+        $this->app->singleton('octane.tickCache', function ($app) {
+            if ($app['config']->get('octane.cache')) {
+                return Cache::store('octane');
+            }
+
+            return Cache::repository($app->bound('octane.tickCacheTable')
+                ? new OctaneStore($app['octane.tickCacheTable'])
+                : new OctaneArrayStore);
+        });
+
         $this->app->bind(RoadRunnerServerProcessInspector::class, function ($app) {
             return new RoadRunnerServerProcessInspector(
                 $app->make(RoadRunnerServerStateFile::class),
