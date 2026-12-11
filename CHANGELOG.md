@@ -2,6 +2,10 @@
 
 ## [Unreleased](https://github.com/laravel/octane/compare/v2.25.0...2.x)
 
+### Fixed
+
+* Return HTTP 500 for Swoole client error responses.
+
 ## [v2.25.0](https://github.com/laravel/octane/compare/v2.23.0...v2.25.0) - 2026-11-17
 
 ### What's Changed
