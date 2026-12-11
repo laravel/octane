@@ -291,6 +291,7 @@ class SwooleClient implements Client, ServesStaticFiles
     public function error(Throwable $e, Application $app, Request $request, RequestContext $context): void
     {
         $context->swooleResponse->status(500);
+        $context->swooleResponse->header('Status', '500 Internal Server Error');
         $context->swooleResponse->header('Content-Type', 'text/plain');
 
         $context->swooleResponse->end(

@@ -447,6 +447,7 @@ class SwooleClientTest extends TestCase
         $client->error(new Exception('Something went wrong...'), $app, $request, $context);
 
         $swooleResponse->shouldHaveReceived('status')->with(500);
+        $swooleResponse->shouldHaveReceived('header')->with('Status', '500 Internal Server Error');
         $swooleResponse->shouldHaveReceived('header')->with('Content-Type', 'text/plain');
         $swooleResponse->shouldHaveReceived('end')->with('Internal server error.');
     }
@@ -466,6 +467,7 @@ class SwooleClientTest extends TestCase
         $client->error($e = new Exception('Something went wrong...'), $app, $request, $context);
 
         $swooleResponse->shouldHaveReceived('status')->with(500);
+        $swooleResponse->shouldHaveReceived('header')->with('Status', '500 Internal Server Error');
         $swooleResponse->shouldHaveReceived('header')->with('Content-Type', 'text/plain');
         $swooleResponse->shouldHaveReceived('end')->with((string) $e);
     }
