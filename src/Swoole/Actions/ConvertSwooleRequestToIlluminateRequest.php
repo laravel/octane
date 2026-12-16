@@ -80,7 +80,9 @@ class ConvertSwooleRequestToIlluminateRequest
             $name = strtoupper(str_replace('-', '_', $key));
 
             if (! in_array($name, ['HTTPS', 'REMOTE_ADDR', 'SERVER_PORT'])) {
-                $results['HTTP_'.$name] = $value;
+                if (! str_contains($key, '_')) {
+                    $results['HTTP_'.$name] = $value;
+                }
             } elseif ($name === strtoupper($key) || ! array_key_exists($name, $exactHeaders)) {
                 // Exact "REMOTE_ADDR" headers come from the proxy, so they take precedence over "Remote-Addr"...
                 $results[$name] = $value;
