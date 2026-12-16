@@ -3,8 +3,13 @@
 namespace Laravel\Octane;
 
 use Closure;
+use Illuminate\Broadcasting\BroadcastManager;
+use Illuminate\Contracts\Auth\Access\Gate;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Contracts\Pipeline\Hub;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\ChannelManager;
 use Laravel\Octane\Contracts\Client;
 use Laravel\Octane\Contracts\ServesStaticFiles;
 use Laravel\Octane\Contracts\Worker as WorkerContract;
@@ -115,6 +120,8 @@ class Worker implements WorkerContract
         } finally {
             $sandbox->flush();
 
+            $this->giveApplicationBackToManagers();
+
             $this->app->make('view.engine.resolver')->forget('blade');
             $this->app->make('view.engine.resolver')->forget('php');
 
@@ -176,6 +183,8 @@ class Worker implements WorkerContract
         } finally {
             $sandbox->flush();
 
+            $this->giveApplicationBackToManagers();
+
             // After the request handling process has completed we will unset some variables
             // plus reset the current application state back to its original state before
             // it was cloned. Then we will be ready for the next worker iteration loop.
@@ -202,9 +211,43 @@ class Worker implements WorkerContract
         } finally {
             $sandbox->flush();
 
+            $this->giveApplicationBackToManagers();
+
             unset($sandbox);
 
             CurrentApplication::set($this->app);
+        }
+    }
+
+    /**
+     * Give the root application back to the services that were given the sandbox.
+     *
+     * The "GiveNewApplicationInstanceTo" listeners hand each operation's sandbox to
+     * the services resolved when the worker booted. The sandbox is flushed once
+     * the operation is over, so anything that runs before the next one, such as
+     * PHP's shutdown handler reporting a fatal error, would find it empty.
+     */
+    protected function giveApplicationBackToManagers(): void
+    {
+        foreach (['auth', 'cache', 'db', 'filesystem', 'log', 'mail.manager', 'queue', BroadcastManager::class] as $manager) {
+            if ($this->app->resolved($manager) && method_exists($instance = $this->app->make($manager), 'setApplication')) {
+                $instance->setApplication($this->app);
+            }
+        }
+
+        foreach (['router', 'validator', Gate::class, Hub::class, ChannelManager::class] as $holder) {
+            if ($this->app->resolved($holder)) {
+                $this->app->make($holder)->setContainer($this->app);
+            }
+        }
+
+        if ($this->app->resolved(Kernel::class)) {
+            $this->app->make(Kernel::class)->setApplication($this->app);
+        }
+
+        if ($this->app->resolved('view')) {
+            $this->app->make('view')->setContainer($this->app);
+            $this->app->make('view')->share('app', $this->app);
         }
     }
 
