@@ -49,4 +49,36 @@ class FlushUploadedFilesTest extends TestCase
             }
         }
     }
+
+    public function test_nested_files_removed()
+    {
+        try {
+            [$file1path, $file2path] = [
+                \tempnam($tmpDir = \sys_get_temp_dir(), $prefix = 'unit-'),
+                \tempnam($tmpDir, $prefix),
+            ];
+
+            // As sent by fields like items[0][attachment] and items[1][images][].
+            ($request = Request::create('http://127.0.0.1:123/foo'))->files->add([
+                'items' => [
+                    ['attachment' => new UploadedFile($file1path, Str::random())],
+                    ['images' => [new UploadedFile($file2path, Str::random())]],
+                ],
+            ]);
+
+            $event = new \stdClass();
+            $event->request = $request;
+
+            (new FlushUploadedFiles)->handle($event);
+
+            $this->assertFileDoesNotExist($file1path);
+            $this->assertFileDoesNotExist($file2path);
+        } finally {
+            foreach ([$file1path, $file2path] as $fileName) {
+                if (\is_file($fileName)) {
+                    \unlink($fileName);
+                }
+            }
+        }
+    }
 }
