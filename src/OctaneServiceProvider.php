@@ -4,6 +4,8 @@ namespace Laravel\Octane;
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Events\ShouldHandleEventsAfterCommit;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
@@ -115,8 +117,26 @@ class OctaneServiceProvider extends ServiceProvider
         $dispatcher = $this->app[Dispatcher::class];
 
         foreach ($this->app['config']->get('octane.listeners', []) as $event => $listeners) {
+            $direct = [];
+
             foreach (array_filter(array_unique($listeners)) as $listener) {
+                if (is_string($listener) && ! str_contains($listener, '@') && method_exists($listener, 'handle') &&
+                    ! is_subclass_of($listener, ShouldQueue::class) && ! is_subclass_of($listener, ShouldHandleEventsAfterCommit::class)) {
+                    $direct[] = $listener;
+
+                    continue;
+                }
+
+                if ($direct) {
+                    $dispatcher->listen($event, $this->directListeners($direct));
+                    $direct = [];
+                }
+
                 $dispatcher->listen($event, $listener);
+            }
+
+            if ($direct) {
+                $dispatcher->listen($event, $this->directListeners($direct));
             }
         }
 
@@ -124,6 +144,30 @@ class OctaneServiceProvider extends ServiceProvider
         $this->registerCommands();
         $this->registerHttpTaskHandlingRoutes();
         $this->registerPublishing();
+    }
+
+    /**
+     * Create a listener that calls the given listeners without going through the dispatcher for each one.
+     *
+     * @param  array<int, class-string>  $listeners
+     */
+    protected function directListeners(array $listeners): \Closure
+    {
+        $instances = [];
+
+        return function ($event) use ($listeners, &$instances) {
+            foreach ($listeners as $i => $listener) {
+                $instance = $instances[$i] ?? $this->app->make($listener);
+
+                if ($this->app->isShared($listener)) {
+                    $instances[$i] = $instance;
+                }
+
+                if ($instance->handle($event) === false) {
+                    return false;
+                }
+            }
+        };
     }
 
     /**
