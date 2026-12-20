@@ -12,6 +12,9 @@ use Laravel\Octane\Octane;
 use Laravel\Octane\OctaneResponse;
 use Laravel\Octane\RequestContext;
 use ReflectionFunction;
+use ReflectionNamedType;
+use ReflectionType;
+use ReflectionUnionType;
 use Spiral\RoadRunner\Http\Exception\StreamStoppedException;
 use Spiral\RoadRunner\Http\PSR7Worker;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -96,12 +99,33 @@ class RoadRunnerClient implements Client, StoppableClient
 
         $reflection = new ReflectionFunction($responseCallback);
 
-        if ($reflection->isGenerator() || ($reflection->hasReturnType() === true &&
-            in_array($reflection->getReturnType()?->getName(), [Generator::class, 'string']))) {
+        if ($reflection->isGenerator() || static::isStreamableReturnType($reflection->getReturnType())) {
             return $responseCallback;
         }
 
         return null;
+    }
+
+    /**
+     * Determine if the given reflection return type is a streamable Generator or string type.
+     */
+    protected static function isStreamableReturnType(?ReflectionType $returnType): bool
+    {
+        if ($returnType instanceof ReflectionNamedType) {
+            return ! $returnType->allowsNull() && in_array($returnType->getName(), [Generator::class, 'string'], true);
+        }
+
+        if ($returnType instanceof ReflectionUnionType) {
+            foreach ($returnType->getTypes() as $type) {
+                if (! $type instanceof ReflectionNamedType || ! in_array($type->getName(), [Generator::class, 'string'], true)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     /**
