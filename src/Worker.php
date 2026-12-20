@@ -84,6 +84,8 @@ class Worker implements WorkerContract
 
         $gateway = new ApplicationGateway($this->app, $sandbox);
 
+        $obLevel = ob_get_level();
+
         try {
             $responded = false;
 
@@ -93,7 +95,7 @@ class Worker implements WorkerContract
 
             $output = ob_get_contents();
 
-            if (ob_get_level()) {
+            if (ob_get_level() > $obLevel) {
                 ob_end_clean();
             }
 
@@ -111,8 +113,16 @@ class Worker implements WorkerContract
 
             $gateway->terminate($request, $response);
         } catch (Throwable $e) {
+            while (ob_get_level() > $obLevel) {
+                ob_end_clean();
+            }
+
             $this->handleWorkerError($e, $sandbox, $request, $context, $responded);
         } finally {
+            while (ob_get_level() > $obLevel) {
+                ob_end_clean();
+            }
+
             $sandbox->flush();
 
             $this->giveApplicationBackToLogManager();

@@ -5,6 +5,7 @@ namespace Laravel\Octane\Tests;
 use Exception;
 use Illuminate\Http\Request;
 use Laravel\Octane\Events\OperationReleased;
+use Laravel\Octane\Events\RequestReceived;
 use Laravel\Octane\Events\WorkerErrorOccurred;
 use Monolog\Handler\TestHandler;
 use stdClass;
@@ -148,5 +149,35 @@ class WorkerTest extends TestCase
 
         $this->assertCount(1, $client->responses);
         $this->assertEquals('Test Response', $client->responses[0]->getContent());
+    }
+
+    public function test_worker_cleans_up_output_buffers_when_request_throws_uncaught_exception()
+    {
+        [$app, $worker] = $this->createOctaneContext([
+            Request::create('/first', 'GET'),
+            Request::create('/second', 'GET'),
+        ]);
+
+        $app['events']->listen(RequestReceived::class, function () {
+            echo 'partial output';
+            ob_start();
+            echo 'nested output';
+
+            throw new Exception('Uncaught worker failure');
+        });
+
+        $exceptions = [];
+
+        $app['events']->forget(WorkerErrorOccurred::class);
+        $app['events']->listen(WorkerErrorOccurred::class, function ($event) use (&$exceptions) {
+            $exceptions[] = $event->exception->getMessage();
+        });
+
+        $initialBufferLevel = ob_get_level();
+
+        $worker->run();
+
+        $this->assertSame(['Uncaught worker failure', 'Uncaught worker failure'], $exceptions);
+        $this->assertSame($initialBufferLevel, ob_get_level());
     }
 }
