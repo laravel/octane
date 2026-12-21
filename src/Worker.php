@@ -115,6 +115,8 @@ class Worker implements WorkerContract
         } finally {
             $sandbox->flush();
 
+            $this->giveApplicationBackToLogManager();
+
             $this->app->make('view.engine.resolver')->forget('blade');
             $this->app->make('view.engine.resolver')->forget('php');
 
@@ -176,6 +178,8 @@ class Worker implements WorkerContract
         } finally {
             $sandbox->flush();
 
+            $this->giveApplicationBackToLogManager();
+
             // After the request handling process has completed we will unset some variables
             // plus reset the current application state back to its original state before
             // it was cloned. Then we will be ready for the next worker iteration loop.
@@ -202,9 +206,23 @@ class Worker implements WorkerContract
         } finally {
             $sandbox->flush();
 
+            $this->giveApplicationBackToLogManager();
+
             unset($sandbox);
 
             CurrentApplication::set($this->app);
+        }
+    }
+
+    /**
+     * Point the log manager back at the root application once the sandbox it was given has been flushed.
+     *
+     * Otherwise, exceptions reported between operations, such as by the worker script, cannot be logged.
+     */
+    protected function giveApplicationBackToLogManager(): void
+    {
+        if ($this->app->resolved('log') && method_exists($log = $this->app->make('log'), 'setApplication')) {
+            $log->setApplication($this->app);
         }
     }
 
