@@ -6,6 +6,7 @@ use Exception;
 use Illuminate\Http\Request;
 use Laravel\Octane\Events\OperationReleased;
 use Laravel\Octane\Events\WorkerErrorOccurred;
+use Monolog\Handler\TestHandler;
 use stdClass;
 use WeakReference;
 
@@ -75,6 +76,28 @@ class WorkerTest extends TestCase
 
         $this->assertInstanceOf(Exception::class, $exception);
         $this->assertSame('Released', $exception->getMessage());
+    }
+
+    public function test_worker_can_report_exceptions_after_handling_a_request()
+    {
+        [$app, $worker] = $this->createOctaneContext([
+            Request::create('/', 'GET'),
+        ]);
+
+        $app['config']->set('logging.default', 'test');
+        $app['config']->set('logging.channels.test', ['driver' => 'monolog', 'handler' => TestHandler::class]);
+
+        $app['router']->get('/', function () {
+            logger('Handling request');
+
+            return 'Hello World';
+        });
+
+        $worker->run();
+
+        report(new Exception('Thrown between requests'));
+
+        $this->assertTrue($app['log']->channel('test')->getLogger()->getHandlers()[0]->hasErrorThatContains('Thrown between requests'));
     }
 
     public function test_worker_can_dispatch_task_to_application_and_returns_responses_to_client()
