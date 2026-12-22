@@ -121,6 +121,8 @@ $server->on('request', function ($request, $response) use ($server, $workerState
         ]);
     }
 
+    $shouldStopWorker = false;
+
     try {
         $workerState->worker->handle(...$workerState->client->marshalRequest(new RequestContext([
             'swooleRequest' => $request,
@@ -129,15 +131,21 @@ $server->on('request', function ($request, $response) use ($server, $workerState
             'octaneConfig' => $serverState['octaneConfig'],
         ])));
     } catch (OutputBufferCleanupException $e) {
-        $server->stop($workerState->workerId);
+        $shouldStopWorker = true;
 
         report($e);
-
-        return;
     } finally {
         if ($workerState->timerTable) {
             $workerState->timerTable->del($workerState->workerId);
         }
+
+        if ($shouldStopWorker) {
+            $server->stop($workerState->workerId);
+        }
+    }
+
+    if ($shouldStopWorker) {
+        return;
     }
 
     $workerState->worker->operationReleased();
