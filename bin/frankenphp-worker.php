@@ -3,6 +3,7 @@
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Laravel\Octane\ApplicationFactory;
+use Laravel\Octane\Exceptions\OutputBufferCleanupException;
 use Laravel\Octane\FrankenPhp\FrankenPhpClient;
 use Laravel\Octane\RequestContext;
 use Laravel\Octane\Stream;
@@ -55,6 +56,7 @@ try {
 }
 
 $requestCount = 0;
+$workerShouldExit = false;
 $debugMode = $_ENV['APP_DEBUG'] ?? $_SERVER['APP_DEBUG'] ?? 'false';
 $maxRequests = $_ENV['MAX_REQUESTS'] ?? $_SERVER['MAX_REQUESTS'] ?? 1000;
 $requestMaxExecutionTime = $_ENV['REQUEST_MAX_EXECUTION_TIME'] ?? $_SERVER['REQUEST_MAX_EXECUTION_TIME'] ?? null;
@@ -64,12 +66,24 @@ if (PHP_OS_FAMILY === 'Linux' && ! is_null($requestMaxExecutionTime)) {
 }
 
 try {
-    $handleRequest = static function () use ($worker, $frankenPhpClient, $debugMode) {
+    $handleRequest = static function () use ($worker, $frankenPhpClient, $debugMode, &$workerShouldExit) {
         try {
             [$request, $context] = $frankenPhpClient->marshalRequest(new RequestContext());
 
             $worker->handle($request, $context);
         } catch (Throwable $e) {
+            if ($e instanceof OutputBufferCleanupException) {
+                $workerShouldExit = true;
+
+                if ($worker) {
+                    report($e);
+                }
+
+                Stream::shutdown($e);
+
+                return;
+            }
+
             if ($worker) {
                 report($e);
             }
@@ -91,6 +105,10 @@ try {
 
     while ($requestCount < $maxRequests && @frankenphp_handle_request($handleRequest)) {
         $requestCount++;
+
+        if ($workerShouldExit) {
+            break;
+        }
 
         $worker->operationReleased();
     }

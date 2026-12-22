@@ -9,6 +9,7 @@ use Laravel\Octane\Events\RequestReceived;
 use Laravel\Octane\Events\WorkerErrorOccurred;
 use Monolog\Handler\TestHandler;
 use stdClass;
+use Symfony\Component\Process\Process;
 use WeakReference;
 
 class WorkerTest extends TestCase
@@ -179,5 +180,15 @@ class WorkerTest extends TestCase
 
         $this->assertSame(['Uncaught worker failure', 'Uncaught worker failure'], $exceptions);
         $this->assertSame($initialBufferLevel, ob_get_level());
+    }
+
+    public function test_worker_aborts_when_request_output_buffer_cannot_be_closed()
+    {
+        $process = new Process([PHP_BINARY, __DIR__.'/fixtures/worker-output-buffer-cleanup.php']);
+        $process->setTimeout(10);
+        $process->run();
+
+        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
+        $this->assertStringContainsString('worker-aborted', $process->getErrorOutput());
     }
 }

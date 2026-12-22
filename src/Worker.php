@@ -16,6 +16,7 @@ use Laravel\Octane\Events\TickTerminated;
 use Laravel\Octane\Events\WorkerErrorOccurred;
 use Laravel\Octane\Events\WorkerStarting;
 use Laravel\Octane\Events\WorkerStopping;
+use Laravel\Octane\Exceptions\OutputBufferCleanupException;
 use Laravel\Octane\Exceptions\TaskExceptionResult;
 use Laravel\Octane\Swoole\TaskResult;
 use RuntimeException;
@@ -85,6 +86,7 @@ class Worker implements WorkerContract
         $gateway = new ApplicationGateway($this->app, $sandbox);
 
         $obLevel = ob_get_level();
+        $outputBufferCleanupFailed = false;
 
         try {
             $responded = false;
@@ -113,14 +115,14 @@ class Worker implements WorkerContract
 
             $gateway->terminate($request, $response);
         } catch (Throwable $e) {
-            while (ob_get_level() > $obLevel) {
-                ob_end_clean();
+            if (! $this->cleanOutputBuffers($obLevel)) {
+                $outputBufferCleanupFailed = true;
             }
 
             $this->handleWorkerError($e, $sandbox, $request, $context, $responded);
         } finally {
-            while (ob_get_level() > $obLevel) {
-                ob_end_clean();
+            if (! $this->cleanOutputBuffers($obLevel)) {
+                $outputBufferCleanupFailed = true;
             }
 
             $sandbox->flush();
@@ -145,6 +147,12 @@ class Worker implements WorkerContract
             unset($gateway, $sandbox, $context, $request, $response, $octaneResponse, $output);
 
             CurrentApplication::set($this->app);
+
+            if ($outputBufferCleanupFailed) {
+                throw new OutputBufferCleanupException(
+                    'Unable to clean up output buffers created while handling the request.'
+                );
+            }
         }
     }
 
@@ -251,6 +259,17 @@ class Worker implements WorkerContract
         }
 
         $this->dispatchEvent($app, new WorkerErrorOccurred($e, $app));
+    }
+
+    protected function cleanOutputBuffers(int $level): bool
+    {
+        while (ob_get_level() > $level) {
+            if (! @ob_end_clean()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
