@@ -121,7 +121,7 @@ class Worker implements WorkerContract
 
             $this->handleWorkerError($e, $sandbox, $request, $context, $responded);
         } finally {
-            if (! $this->cleanOutputBuffers($obLevel)) {
+            if (! $outputBufferCleanupFailed && ! $this->cleanOutputBuffers($obLevel)) {
                 $outputBufferCleanupFailed = true;
             }
 

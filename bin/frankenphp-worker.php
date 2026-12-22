@@ -74,30 +74,22 @@ try {
         } catch (Throwable $e) {
             if ($e instanceof OutputBufferCleanupException) {
                 $workerShouldExit = true;
-
-                if ($worker) {
-                    report($e);
-                }
-
-                Stream::shutdown($e);
-
-                return;
             }
 
-            if ($worker) {
-                report($e);
+            report($e);
+
+            if (! $workerShouldExit) {
+                $response = new Response(
+                    $debugMode === 'true' ? (string) $e : 'Internal Server Error',
+                    500,
+                    [
+                        'Status' => '500 Internal Server Error',
+                        'Content-Type' => 'text/plain',
+                    ],
+                );
+
+                $response->send();
             }
-
-            $response = new Response(
-                $debugMode === 'true' ? (string) $e : 'Internal Server Error',
-                500,
-                [
-                    'Status' => '500 Internal Server Error',
-                    'Content-Type' => 'text/plain',
-                ],
-            );
-
-            $response->send();
 
             Stream::shutdown($e);
         }

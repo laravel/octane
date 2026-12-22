@@ -189,6 +189,11 @@ class WorkerTest extends TestCase
         $process->run();
 
         $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
-        $this->assertStringContainsString('worker-aborted', $process->getErrorOutput());
+        $this->assertStringContainsString('RESULT stub_calls=1 requests=1 operation_released=0 stopped=1', $process->getErrorOutput());
+        $this->assertStringContainsString('"type":"shutdown"', $process->getErrorOutput());
+        $this->assertStringContainsString('OutputBufferCleanupException', $process->getErrorOutput());
+        $this->assertStringContainsString('Unable to clean up output buffers created while handling the request.', $process->getErrorOutput());
+        $this->assertStringNotContainsString('Target class [config] does not exist.', $process->getErrorOutput());
+        $this->assertStringNotContainsString('Internal Server Error', $process->getOutput());
     }
 }
