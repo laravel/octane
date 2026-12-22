@@ -118,6 +118,29 @@ class SwooleTaskDispatcherTest extends TestCase
         ]));
     }
 
+    public function test_tasks_that_did_not_finish_resolve_to_false()
+    {
+        $dispatcher = new SwooleTaskDispatcher();
+
+        // Swoole 6.1+ returns false for a task it could not dispatch, and 6.3+ also for a task that timed out.
+        // Earlier versions leave a timed-out task out of the results.
+        $this->instance(Server::class, Mockery::mock(Server::class, function ($mock) {
+            $mock->shouldReceive('taskWaitMulti')
+                ->once()
+                ->andReturn([0 => new TaskResult(1), 1 => false]);
+        }));
+
+        $this->assertSame([
+            'first' => 1,
+            'second' => false,
+            'third' => false,
+        ], $dispatcher->resolve([
+            'first' => fn () => 1,
+            'second' => fn () => 2,
+            'third' => fn () => 3,
+        ]));
+    }
+
     public function test_tasks_are_passed_to_swoole_as_a_list()
     {
         $dispatcher = new SwooleTaskDispatcher();
