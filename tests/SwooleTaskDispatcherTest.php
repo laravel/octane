@@ -122,8 +122,6 @@ class SwooleTaskDispatcherTest extends TestCase
     {
         $dispatcher = new SwooleTaskDispatcher();
 
-        // Swoole 6.1+ returns false for a task it could not dispatch, and 6.3+ also for a task that timed out.
-        // Earlier versions leave a timed-out task out of the results.
         $this->instance(Server::class, Mockery::mock(Server::class, function ($mock) {
             $mock->shouldReceive('taskWaitMulti')
                 ->once()
