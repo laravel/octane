@@ -86,6 +86,22 @@ class SwooleClientTest extends TestCase
         $this->assertTrue($request->isSecure());
     }
 
+    public function test_marshal_request_method_ignores_header_names_containing_underscores(): void
+    {
+        [$request] = (new SwooleClient)->marshalRequest(new RequestContext([
+            'swooleRequest' => $this->swooleRequestFrom('127.0.0.1', [
+                'remote-user' => 'taylor',
+                'remote_user' => 'other',
+                'x_custom' => 'value',
+                'remote_addr' => '198.51.100.7',
+            ]),
+        ]));
+
+        $this->assertSame('taylor', $request->header('Remote-User'));
+        $this->assertNull($request->header('X-Custom'));
+        $this->assertSame('198.51.100.7', $request->ip());
+    }
+
     protected function swooleRequestFrom(string $remoteAddress, array $headers): object
     {
         return new class($remoteAddress, $headers)
