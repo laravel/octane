@@ -59,15 +59,10 @@ trait WithApplicationSandbox
      */
     protected function refreshApplication(): void
     {
-        // If something else has run in this process since, such as a test case that uses its own
-        // container, the framework's static state may no longer belong to our application.
         if (! self::$rootApplication || Container::getInstance() !== self::$rootApplication) {
             $this->rememberRootApplication($this->createApplication());
         }
 
-        // As the worker does for each request, we will clone the application instance so that
-        // what the test binds or resolves is only known to its own sandbox. The services
-        // that were resolved while booting are shared, so they are reset afterwards.
         CurrentApplication::set($sandbox = clone self::$rootApplication);
 
         $this->prepareSandbox(self::$rootApplication, $sandbox);
@@ -115,8 +110,6 @@ trait WithApplicationSandbox
 
         $events = $sandbox->make('events');
 
-        // No request has been received yet, but a test should start from the same state as one, and
-        // this is the event the application and its packages listen to in order to reset it...
         $events->dispatch(new RequestReceived($app, $sandbox, $sandbox->make('request')));
 
         // Listeners and commands should be resolved from the sandbox, where a test may bind what they use...
