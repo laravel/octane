@@ -40,15 +40,13 @@ class SwooleTaskDispatcher implements DispatchesTasks
         $i = 0;
 
         foreach ($tasks as $key => $task) {
-            if (isset($results[$i])) {
-                if ($results[$i] instanceof TaskExceptionResult) {
-                    throw $results[$i]->getOriginal();
-                }
+            $result = $results[$i] ?? null;
 
-                $tasks[$key] = $results[$i]->result;
-            } else {
-                $tasks[$key] = false;
+            if ($result instanceof TaskExceptionResult) {
+                throw $result->getOriginal();
             }
+
+            $tasks[$key] = $result instanceof TaskResult ? $result->result : false;
 
             $i++;
         }
