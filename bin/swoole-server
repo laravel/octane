@@ -1,7 +1,6 @@
 #!/usr/bin/env php
 <?php
 
-use Laravel\Octane\Exceptions\OutputBufferCleanupException;
 use Laravel\Octane\RequestContext;
 use Laravel\Octane\Swoole\Handlers\OnManagerStart;
 use Laravel\Octane\Swoole\Handlers\OnServerStart;
@@ -121,31 +120,15 @@ $server->on('request', function ($request, $response) use ($server, $workerState
         ]);
     }
 
-    $shouldStopWorker = false;
+    $workerState->worker->handle(...$workerState->client->marshalRequest(new RequestContext([
+        'swooleRequest' => $request,
+        'swooleResponse' => $response,
+        'publicPath' => $serverState['publicPath'],
+        'octaneConfig' => $serverState['octaneConfig'],
+    ])));
 
-    try {
-        $workerState->worker->handle(...$workerState->client->marshalRequest(new RequestContext([
-            'swooleRequest' => $request,
-            'swooleResponse' => $response,
-            'publicPath' => $serverState['publicPath'],
-            'octaneConfig' => $serverState['octaneConfig'],
-        ])));
-    } catch (OutputBufferCleanupException $e) {
-        $shouldStopWorker = true;
-
-        report($e);
-    } finally {
-        if ($workerState->timerTable) {
-            $workerState->timerTable->del($workerState->workerId);
-        }
-
-        if ($shouldStopWorker) {
-            $server->stop($workerState->workerId);
-        }
-    }
-
-    if ($shouldStopWorker) {
-        return;
+    if ($workerState->timerTable) {
+        $workerState->timerTable->del($workerState->workerId);
     }
 
     $workerState->worker->operationReleased();

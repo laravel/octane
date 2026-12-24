@@ -9,7 +9,6 @@ use Laravel\Octane\Events\RequestReceived;
 use Laravel\Octane\Events\WorkerErrorOccurred;
 use Monolog\Handler\TestHandler;
 use stdClass;
-use Symfony\Component\Process\Process;
 use WeakReference;
 
 class WorkerTest extends TestCase
@@ -182,18 +181,35 @@ class WorkerTest extends TestCase
         $this->assertSame($initialBufferLevel, ob_get_level());
     }
 
-    public function test_worker_aborts_when_request_output_buffer_cannot_be_closed()
+    public function test_worker_handles_exception_thrown_by_output_buffer_callback()
     {
-        $process = new Process([PHP_BINARY, __DIR__.'/fixtures/worker-output-buffer-cleanup.php']);
-        $process->setTimeout(10);
-        $process->run();
+        [$app, $worker, $client] = $this->createOctaneContext([
+            Request::create('/test', 'GET'),
+        ]);
 
-        $this->assertSame(0, $process->getExitCode(), $process->getErrorOutput());
-        $this->assertStringContainsString('RESULT stub_calls=1 requests=1 operation_released=0 stopped=1', $process->getErrorOutput());
-        $this->assertStringContainsString('"type":"shutdown"', $process->getErrorOutput());
-        $this->assertStringContainsString('OutputBufferCleanupException', $process->getErrorOutput());
-        $this->assertStringContainsString('Unable to clean up output buffers created while handling the request.', $process->getErrorOutput());
-        $this->assertStringNotContainsString('Target class [config] does not exist.', $process->getErrorOutput());
-        $this->assertStringNotContainsString('Internal Server Error', $process->getOutput());
+        $app['events']->listen(RequestReceived::class, function () {
+            ob_start(function () {
+                throw new Exception('from callback');
+            });
+
+            echo 'x';
+
+            throw new Exception('original');
+        });
+
+        $exceptions = [];
+
+        $app['events']->forget(WorkerErrorOccurred::class);
+        $app['events']->listen(WorkerErrorOccurred::class, function ($event) use (&$exceptions) {
+            $exceptions[] = $event->exception->getMessage();
+        });
+
+        $initialBufferLevel = ob_get_level();
+
+        $worker->run();
+
+        $this->assertCount(1, $client->errors);
+        $this->assertSame(['original'], $exceptions);
+        $this->assertSame($initialBufferLevel, ob_get_level());
     }
 }
