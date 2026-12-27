@@ -84,6 +84,8 @@ class Worker implements WorkerContract
 
         $gateway = new ApplicationGateway($this->app, $sandbox);
 
+        $obLevel = ob_get_level();
+
         try {
             $responded = false;
 
@@ -93,7 +95,7 @@ class Worker implements WorkerContract
 
             $output = ob_get_contents();
 
-            if (ob_get_level()) {
+            if (ob_get_level() > $obLevel) {
                 ob_end_clean();
             }
 
@@ -111,8 +113,12 @@ class Worker implements WorkerContract
 
             $gateway->terminate($request, $response);
         } catch (Throwable $e) {
+            $this->cleanOutputBuffers($obLevel);
+
             $this->handleWorkerError($e, $sandbox, $request, $context, $responded);
         } finally {
+            $this->cleanOutputBuffers($obLevel);
+
             $sandbox->flush();
 
             $this->giveApplicationBackToLogManager();
@@ -241,6 +247,22 @@ class Worker implements WorkerContract
         }
 
         $this->dispatchEvent($app, new WorkerErrorOccurred($e, $app));
+    }
+
+    /**
+     * Clean up any output buffers opened above the given level.
+     */
+    protected function cleanOutputBuffers(int $level): void
+    {
+        while (ob_get_level() > $level) {
+            try {
+                if (! @ob_end_clean()) {
+                    break;
+                }
+            } catch (Throwable) {
+                //
+            }
+        }
     }
 
     /**
