@@ -2,6 +2,7 @@
 
 namespace Laravel\Octane\Testing;
 
+use Closure;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\Eloquent\Model;
@@ -10,9 +11,11 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\HandleExceptions;
 use Illuminate\Foundation\Bootstrap\SetRequestForConsole;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Queue\Console\WorkCommand;
 use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Lottery;
+use Illuminate\Support\Once;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
@@ -46,6 +49,13 @@ trait WithApplicationSandbox
      * The resource wrapper the application configured while booting.
      */
     private static ?string $rootResourceWrapper = null;
+
+    /**
+     * The booted models, their callbacks and their global scopes, as they were after booting.
+     *
+     * @var array{array<class-string, bool>, array<class-string, array<int, \Closure>>, array<class-string, array<string, mixed>>}
+     */
+    private static array $rootModels = [[], [], []];
 
     /**
      * The routes that were matched during the current test.
@@ -85,6 +95,9 @@ trait WithApplicationSandbox
         self::$rootMorphMap = Relation::morphMap();
         self::$rootResourceWrapper = JsonResource::$wrap;
         self::$rootState = [];
+        self::$rootModels = Closure::bind(static function () {
+            return [Model::$booted, Model::$bootedCallbacks, Model::$globalScopes];
+        }, null, Model::class)();
 
         $services = array_values((fn () => $this->instances)->call($app));
         $services[] = $routes = $app->make('router')->getRoutes();
@@ -124,7 +137,11 @@ trait WithApplicationSandbox
             $sandbox->forgetInstance('session.store');
         }
 
-        Model::clearBootedModels();
+        // Models that booted along with the application stay booted, because the listeners they registered are kept...
+        Closure::bind(static function ($models) {
+            [Model::$booted, Model::$bootedCallbacks, Model::$globalScopes] = $models;
+        }, null, Model::class)(self::$rootModels);
+
         Model::setEventDispatcher($events);
     }
 
@@ -135,9 +152,11 @@ trait WithApplicationSandbox
     {
         HandleExceptions::flushState($this);
         Lottery::determineResultsNormally();
+        Once::flush();
         Sleep::fake(false);
         Str::resetFactoryState();
         Validator::flushState();
+        WorkCommand::flushState();
 
         if (self::$rootApplication) {
             $this->resetRootApplication(self::$rootApplication);
