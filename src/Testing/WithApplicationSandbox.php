@@ -95,6 +95,7 @@ trait WithApplicationSandbox
         self::$rootMorphMap = Relation::morphMap();
         self::$rootResourceWrapper = JsonResource::$wrap;
         self::$rootState = [];
+
         self::$rootModels = Closure::bind(static function () {
             return [Model::$booted, Model::$bootedCallbacks, Model::$globalScopes];
         }, null, Model::class)();
