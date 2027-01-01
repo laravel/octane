@@ -796,6 +796,6 @@ class MimeType
      */
     protected static function getMimeTypeFromExtension(string $extension): string
     {
-        return self::$mimes[$extension] ?? 'application/octet-stream';
+        return self::$mimes[strtolower($extension)] ?? 'application/octet-stream';
     }
 }
